@@ -1,20 +1,22 @@
 package com.codexmaster.logger;
 
-import android.content.pm.PackageManager;
 import android.os.Bundle;
+import android.os.Environment;
 import android.widget.Button;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 import androidx.appcompat.app.AppCompatActivity;
 import java.io.BufferedReader;
+import java.io.File;
+import java.io.FileReader;
+import java.io.FileWriter;
 import java.io.InputStreamReader;
-import rikka.shizuku.Shizuku;
 
 public class MainActivity extends AppCompatActivity {
     private TextView logTextView;
     private ScrollView scrollView;
-    private static final int SHIZUKU_REQUEST_CODE = 1001;
+    private File crashFile;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -23,51 +25,59 @@ public class MainActivity extends AppCompatActivity {
 
         logTextView = findViewById(R.id.logTextView);
         scrollView = findViewById(R.id.scrollView);
-        Button btnRequestShizuku = findViewById(R.id.btnRequestShizuku);
         Button btnReadLogs = findViewById(R.id.btnReadLogs);
         Button btnClearLogs = findViewById(R.id.btnClearLogs);
 
-        btnRequestShizuku.setOnClickListener(v -> {
-            if (Shizuku.isPreV11() || Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED) {
-                Toast.makeText(this, "Permission Already Granted", Toast.LENGTH_SHORT).show();
-            } else {
-                Shizuku.requestPermission(SHIZUKU_REQUEST_CODE);
-            }
-        });
+        // Crash logs file path
+        crashFile = new File(Environment.getExternalStorageDirectory(), "CodexCrashLogs.txt");
 
         btnReadLogs.setOnClickListener(v -> {
-            if (Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED) {
-                logTextView.setText("Fetching logs...\n");
-                fetchCrashLogs();
-            } else {
-                Toast.makeText(this, "Grant Shizuku Permission First!", Toast.LENGTH_SHORT).show();
-            }
+            logTextView.setText("Fetching logs...\n");
+            fetchCrashLogs();
         });
 
-        btnClearLogs.setOnClickListener(v -> logTextView.setText(""));
+        btnClearLogs.setOnClickListener(v -> {
+            logTextView.setText("");
+            if(crashFile.exists()) crashFile.delete();
+            Toast.makeText(this, "Logs Cleared", Toast.LENGTH_SHORT).show();
+        });
     }
 
     private void fetchCrashLogs() {
         new Thread(() -> {
             StringBuilder logBuilder = new StringBuilder();
             try {
-                Process process = Shizuku.newProcess(new String[]{"logcat", "-b", "crash", "-d", "-v", "time"}, null, null);
+                // System logs read karne ki koshish (sirf apni app ke liye)
+                Process process = Runtime.getRuntime().exec("logcat -d -b crash");
                 BufferedReader reader = new BufferedReader(new InputStreamReader(process.getInputStream()));
                 String line;
                 while ((line = reader.readLine()) != null) {
-                    if (line.contains("FATAL") || line.contains("AndroidRuntime") || line.contains("Fatal signal")) {
+                    if (line.contains("FATAL") || line.contains("AndroidRuntime")) {
                         logBuilder.append(line).append("\n");
                     }
                 }
-                process.waitFor();
+                
+                // Agar purani crash file hai toh wo bhi padhein
+                if(crashFile.exists()) {
+                    BufferedReader fileReader = new BufferedReader(new FileReader(crashFile));
+                    String fileLine;
+                    logBuilder.append("\n--- Saved Logs ---\n");
+                    while ((fileLine = fileReader.readLine()) != null) {
+                        logBuilder.append(fileLine).append("\n");
+                    }
+                    fileReader.close();
+                }
+
             } catch (Exception e) {
                 logBuilder.append("Error: ").append(e.getMessage());
             }
+            
+            String finalLog = logBuilder.toString();
             runOnUiThread(() -> {
-                if (logBuilder.length() == 0) {
-                    logTextView.setText("No crashes found in recent logs.");
+                if (finalLog.trim().isEmpty()) {
+                    logTextView.setText("No crashes found.");
                 } else {
-                    logTextView.append(logBuilder.toString());
+                    logTextView.append(finalLog);
                     scrollView.post(() -> scrollView.fullScroll(ScrollView.FOCUS_DOWN));
                 }
             });
