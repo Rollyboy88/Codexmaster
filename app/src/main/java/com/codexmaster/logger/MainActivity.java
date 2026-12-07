@@ -9,7 +9,6 @@ import android.widget.Toast;
 import androidx.appcompat.app.AppCompatActivity;
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
-
 import rikka.shizuku.Shizuku;
 
 public class MainActivity extends AppCompatActivity {
@@ -28,7 +27,6 @@ public class MainActivity extends AppCompatActivity {
         Button btnReadLogs = findViewById(R.id.btnReadLogs);
         Button btnClearLogs = findViewById(R.id.btnClearLogs);
 
-        // Shizuku Permission
         btnRequestShizuku.setOnClickListener(v -> {
             if (Shizuku.isPreV11() || Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED) {
                 Toast.makeText(this, "Permission Already Granted", Toast.LENGTH_SHORT).show();
@@ -37,7 +35,6 @@ public class MainActivity extends AppCompatActivity {
             }
         });
 
-        // Read Crash Logs
         btnReadLogs.setOnClickListener(v -> {
             if (Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED) {
                 logTextView.setText("Fetching logs...\n");
@@ -47,7 +44,6 @@ public class MainActivity extends AppCompatActivity {
             }
         });
 
-        // Clear Text
         btnClearLogs.setOnClickListener(v -> logTextView.setText(""));
     }
 
@@ -55,13 +51,11 @@ public class MainActivity extends AppCompatActivity {
         new Thread(() -> {
             StringBuilder logBuilder = new StringBuilder();
             try {
-                // Shizuku ke zariye 'logcat' command run karna (crash buffer)
                 Process process = Shizuku.newProcess(new String[]{"logcat", "-b", "crash", "-d", "-v", "time"}, null, null);
                 BufferedReader reader = new BufferedReader(new InputStreamReader(process.getInputStream()));
                 String line;
                 while ((line = reader.readLine()) != null) {
-                    // Sirf Fatal aur AndroidRuntime errors filter karna
-                    if (line.contains("FATAL EXCEPTION") || line.contains("Fatal signal") || line.contains("AndroidRuntime")) {
+                    if (line.contains("FATAL") || line.contains("AndroidRuntime") || line.contains("Fatal signal")) {
                         logBuilder.append(line).append("\n");
                     }
                 }
@@ -69,13 +63,11 @@ public class MainActivity extends AppCompatActivity {
             } catch (Exception e) {
                 logBuilder.append("Error: ").append(e.getMessage());
             }
-            
             runOnUiThread(() -> {
                 if (logBuilder.length() == 0) {
                     logTextView.setText("No crashes found in recent logs.");
                 } else {
                     logTextView.append(logBuilder.toString());
-                    // Auto-scroll to bottom
                     scrollView.post(() -> scrollView.fullScroll(ScrollView.FOCUS_DOWN));
                 }
             });
