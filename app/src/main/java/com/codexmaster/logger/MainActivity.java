@@ -1,5 +1,6 @@
 package com.codexmaster.logger;
 
+import android.content.Context;
 import android.os.Bundle;
 import android.os.Environment;
 import android.widget.Button;
@@ -12,6 +13,8 @@ import java.io.File;
 import java.io.FileReader;
 import java.io.FileWriter;
 import java.io.InputStreamReader;
+import java.io.PrintWriter;
+import java.io.StringWriter;
 
 public class MainActivity extends AppCompatActivity {
     private TextView logTextView;
@@ -27,9 +30,32 @@ public class MainActivity extends AppCompatActivity {
         scrollView = findViewById(R.id.scrollView);
         Button btnReadLogs = findViewById(R.id.btnReadLogs);
         Button btnClearLogs = findViewById(R.id.btnClearLogs);
+        Button btnShizuku = findViewById(R.id.btnRequestShizuku); // Purana button
 
-        // Crash logs file path
-        crashFile = new File(Environment.getExternalStorageDirectory(), "CodexCrashLogs.txt");
+        // Shizuku button ko hide kar dein kyunki ab hum bina shizuku ke chalayenge
+        btnShizuku.setVisibility(android.view.View.GONE);
+
+        // File path setup
+        crashFile = new File(getExternalFilesDir(null), "CrashLogs.txt");
+
+        // Crash Handler set karein
+        Thread.setDefaultUncaughtExceptionHandler((thread, throwable) -> {
+            StringWriter sw = new StringWriter();
+            PrintWriter pw = new PrintWriter(sw);
+            throwable.printStackTrace(pw);
+            try {
+                FileWriter fw = new FileWriter(crashFile, true);
+                fw.write("--- CRASH AT: " + System.currentTimeMillis() + " ---\n");
+                fw.write(sw.toString());
+                fw.write("\n\n");
+                fw.close();
+            } catch (Exception e) {
+                e.printStackTrace();
+            }
+            // App ko band karne do
+            android.os.Process.killProcess(android.os.Process.myPid());
+            System.exit(10);
+        });
 
         btnReadLogs.setOnClickListener(v -> {
             logTextView.setText("Fetching logs...\n");
@@ -47,7 +73,7 @@ public class MainActivity extends AppCompatActivity {
         new Thread(() -> {
             StringBuilder logBuilder = new StringBuilder();
             try {
-                // System logs read karne ki koshish (sirf apni app ke liye)
+                // System crash logs read karein
                 Process process = Runtime.getRuntime().exec("logcat -d -b crash");
                 BufferedReader reader = new BufferedReader(new InputStreamReader(process.getInputStream()));
                 String line;
@@ -57,15 +83,17 @@ public class MainActivity extends AppCompatActivity {
                     }
                 }
                 
-                // Agar purani crash file hai toh wo bhi padhein
+                // Hamari saved file read karein
                 if(crashFile.exists()) {
                     BufferedReader fileReader = new BufferedReader(new FileReader(crashFile));
                     String fileLine;
-                    logBuilder.append("\n--- Saved Logs ---\n");
+                    logBuilder.append("\n--- Saved App Crashes ---\n");
                     while ((fileLine = fileReader.readLine()) != null) {
                         logBuilder.append(fileLine).append("\n");
                     }
                     fileReader.close();
+                } else {
+                    logBuilder.append("\nNo app crashes saved yet.");
                 }
 
             } catch (Exception e) {
@@ -74,12 +102,8 @@ public class MainActivity extends AppCompatActivity {
             
             String finalLog = logBuilder.toString();
             runOnUiThread(() -> {
-                if (finalLog.trim().isEmpty()) {
-                    logTextView.setText("No crashes found.");
-                } else {
-                    logTextView.append(finalLog);
-                    scrollView.post(() -> scrollView.fullScroll(ScrollView.FOCUS_DOWN));
-                }
+                logTextView.setText(finalLog);
+                scrollView.post(() -> scrollView.fullScroll(ScrollView.FOCUS_DOWN));
             });
         }).start();
     }
