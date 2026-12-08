@@ -1,6 +1,5 @@
 package com.codexmaster.logger;
 
-import android.content.Intent;
 import android.os.Bundle;
 import android.widget.Button;
 import android.widget.ScrollView;
@@ -24,17 +23,21 @@ public class MainActivity extends AppCompatActivity {
 
         logTextView = findViewById(R.id.logTextView);
         scrollView = findViewById(R.id.scrollView);
+        Button btnStart = findViewById(R.id.btnRequestShizuku); // Renamed for Start
         Button btnReadLogs = findViewById(R.id.btnReadLogs);
         Button btnClearLogs = findViewById(R.id.btnClearLogs);
-        Button btnShizuku = findViewById(R.id.btnRequestShizuku); 
 
-        btnShizuku.setVisibility(android.view.View.GONE);
+        btnStart.setText("START MONITORING");
 
-        crashFile = new File(getExternalFilesDir(null), "BGMI_CrashLogs.txt");
+        crashFile = new File(getExternalFilesDir(null), "Canary_CrashLogs.txt");
 
-        // Background Service start karein
-        Intent serviceIntent = new Intent(this, LogService.class);
-        startService(serviceIntent);
+        // Start Monitoring Button
+        btnStart.setOnClickListener(v -> {
+            Toast.makeText(this, "Monitoring Started in Background!", Toast.LENGTH_LONG).show();
+            // Yahan hum ek simple background thread start kar rahe hain
+            startRootLogger(); 
+            finishAffinity(); // App minimize ho jayegi
+        });
 
         btnReadLogs.setOnClickListener(v -> {
             logTextView.setText("Reading logs...\n");
@@ -48,6 +51,23 @@ public class MainActivity extends AppCompatActivity {
         });
     }
 
+    private void startRootLogger() {
+        new Thread(() -> {
+            try {
+                // Root command run karein
+                Process process = Runtime.getRuntime().exec("su");
+                java.io.DataOutputStream os = new java.io.DataOutputStream(process.getOutputStream());
+                // 'logcat' command run karein root ke through
+                os.writeBytes("logcat -b crash -v time > " + crashFile.getAbsolutePath() + " &\n");
+                os.writeBytes("exit\n");
+                os.flush();
+                process.waitFor();
+            } catch (Exception e) {
+                e.printStackTrace();
+            }
+        }).start();
+    }
+
     private void fetchCrashLogs() {
         new Thread(() -> {
             StringBuilder logBuilder = new StringBuilder();
@@ -55,12 +75,18 @@ public class MainActivity extends AppCompatActivity {
                 if(crashFile.exists()) {
                     BufferedReader fileReader = new BufferedReader(new FileReader(crashFile));
                     String fileLine;
+                    boolean found = false;
                     while ((fileLine = fileReader.readLine()) != null) {
-                        logBuilder.append(fileLine).append("\n");
+                        // Sirf crash wali lines filter karein
+                        if (fileLine.contains("FATAL") || fileLine.contains("signal") || fileLine.contains("Fault address") || fileLine.contains("pc 000000")) {
+                            logBuilder.append(fileLine).append("\n");
+                            found = true;
+                        }
                     }
                     fileReader.close();
+                    if(!found) logBuilder.append("No crashes detected yet. Play BGMI and crash it.");
                 } else {
-                    logBuilder.append("No crashes recorded yet. Open BGMI and let it crash.");
+                    logBuilder.append("Start monitoring first!");
                 }
             } catch (Exception e) {
                 logBuilder.append("Error: ").append(e.getMessage());
